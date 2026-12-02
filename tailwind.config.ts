@@ -4,7 +4,12 @@ const config: Config = {
   content: ["./src/**/*.{js,ts,jsx,tsx,mdx}"],
   theme: {
     extend: {
-      colors: { obsidian: "#090B0E", alabaster: "#F6F8FA", emeraldBrand: "#10B981", goldBrand: "#D4A853" },
+      colors: {
+        obsidian: "#070D12",
+        alabaster: "#F4F7F6",
+        emeraldBrand: "#064E3B",
+        goldBrand: "#C59B27",
+      },
     },
   },
   plugins: [],
