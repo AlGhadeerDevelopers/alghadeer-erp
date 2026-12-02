@@ -1,19 +1,23 @@
 "use client";
 import React, { useState } from "react";
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const REV = [320, 460, 410, 680, 590, 520, 640, 710, 660, 790, 880, 940]; // in K PKR
-const EXP = [190, 280, 260, 310, 390, 410, 320, 340, 360, 310, 380, 420]; // in K PKR
+export interface MonthlyMetric {
+  month: string;
+  revenue: number;
+  expenses: number;
+}
 
-export function RevenueAreaChart({ accent }: { accent: string }) {
-  const [hoverIdx, setHoverIdx] = useState<number | null>(11);
-  const W = 760, H = 220, padL = 42, padR = 16, padT = 18, padB = 28;
-  const maxVal = 1000;
+export function RevenueAreaChart({ accent, data }: { accent: string; data: MonthlyMetric[] }) {
+  const [hoverIdx, setHoverIdx] = useState<number | null>(data.length - 1);
+  const W = 760, H = 220, padL = 48, padR = 16, padT = 18, padB = 28;
+  const maxRaw = Math.max(10000, ...data.flatMap((d) => [d.revenue, d.expenses]));
+  const maxVal = Math.ceil(maxRaw / 10000) * 10000;
 
-  const xOf = (i: number) => padL + (i * (W - padL - padR)) / (MONTHS.length - 1);
+  const xOf = (i: number) => padL + (i * (W - padL - padR)) / Math.max(1, data.length - 1);
   const yOf = (v: number) => H - padB - (v / maxVal) * (H - padT - padB);
 
   const smoothPath = (vals: number[]) => {
+    if (!vals.length) return "";
     const pts = vals.map((v, i) => [xOf(i), yOf(v)]);
     let d = `M ${pts[0][0]} ${pts[0][1]}`;
     for (let i = 0; i < pts.length - 1; i++) {
@@ -25,20 +29,24 @@ export function RevenueAreaChart({ accent }: { accent: string }) {
     return d;
   };
 
-  const revLine = smoothPath(REV);
-  const revArea = `${revLine} L ${xOf(MONTHS.length - 1)} ${H - padB} L ${xOf(0)} ${H - padB} Z`;
-  const expLine = smoothPath(EXP);
-  const expArea = `${expLine} L ${xOf(MONTHS.length - 1)} ${H - padB} L ${xOf(0)} ${H - padB} Z`;
+  const revVals = data.map((d) => d.revenue);
+  const expVals = data.map((d) => d.expenses);
+  const revLine = smoothPath(revVals);
+  const revArea = revLine ? `${revLine} L ${xOf(data.length - 1)} ${H - padB} L ${xOf(0)} ${H - padB} Z` : "";
+  const expLine = smoothPath(expVals);
+  const expArea = expLine ? `${expLine} L ${xOf(data.length - 1)} ${H - padB} L ${xOf(0)} ${H - padB} Z` : "";
+
+  const active = hoverIdx !== null && data[hoverIdx] ? data[hoverIdx] : null;
 
   return (
     <div className="w-full">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div>
-          <h3 className="font-extrabold text-sm md:text-base">Revenue vs Expenses (FY 2026)</h3>
+          <h3 className="font-extrabold text-sm md:text-base">Live Revenue vs Expenses (Supabase Ledger)</h3>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            {hoverIdx !== null
-              ? `${MONTHS[hoverIdx]} 2026 — Revenue: PKR ${REV[hoverIdx]}K • Expenses: PKR ${EXP[hoverIdx]}K • Net: PKR ${REV[hoverIdx] - EXP[hoverIdx]}K`
-              : "Hover any month to inspect figures"}
+            {active
+              ? `${active.month} — Paid Revenue: PKR ${active.revenue.toLocaleString()} • Expenses: PKR ${active.expenses.toLocaleString()}`
+              : "Hover any month to inspect live totals"}
           </p>
         </div>
         <div className="flex items-center gap-4 text-xs font-bold">
@@ -59,24 +67,29 @@ export function RevenueAreaChart({ accent }: { accent: string }) {
           </linearGradient>
         </defs>
 
-        {[0, 250, 500, 750, 1000].map((v) => (
-          <g key={v}>
-            <line x1={padL} x2={W - padR} y1={yOf(v)} y2={yOf(v)} stroke="currentColor" strokeOpacity="0.1" strokeDasharray="3 4" />
-            <text x={padL - 8} y={yOf(v) + 4} textAnchor="end" fontSize="10" fill="currentColor" opacity="0.55">{v}K</text>
-          </g>
-        ))}
+        {[0, 0.25, 0.5, 0.75, 1].map((f) => {
+          const v = Math.round(maxVal * f);
+          return (
+            <g key={f}>
+              <line x1={padL} x2={W - padR} y1={yOf(v)} y2={yOf(v)} stroke="currentColor" strokeOpacity="0.1" strokeDasharray="3 4" />
+              <text x={padL - 8} y={yOf(v) + 4} textAnchor="end" fontSize="10" fill="currentColor" opacity="0.55">
+                {v >= 1000 ? `${Math.round(v / 1000)}K` : v}
+              </text>
+            </g>
+          );
+        })}
 
-        <path d={expArea} fill="url(#expGrad)" />
-        <path d={expLine} fill="none" stroke="#C59B27" strokeWidth="2.4" />
-        <path d={revArea} fill="url(#revGrad)" />
-        <path d={revLine} fill="none" stroke={accent} strokeWidth="2.8" />
+        {expArea && <path d={expArea} fill="url(#expGrad)" />}
+        {expLine && <path d={expLine} fill="none" stroke="#C59B27" strokeWidth="2.4" />}
+        {revArea && <path d={revArea} fill="url(#revGrad)" />}
+        {revLine && <path d={revLine} fill="none" stroke={accent} strokeWidth="2.8" />}
 
-        {MONTHS.map((m, i) => (
-          <g key={m} className="cursor-pointer" onMouseEnter={() => setHoverIdx(i)}>
+        {data.map((d, i) => (
+          <g key={d.month} className="cursor-pointer" onMouseEnter={() => setHoverIdx(i)}>
             <rect x={xOf(i) - 24} y={padT} width={48} height={H - padT - padB} fill="transparent" />
-            <circle cx={xOf(i)} cy={yOf(REV[i])} r={hoverIdx === i ? 5.5 : 3} fill={accent} stroke="#fff" strokeWidth="1.5" />
-            <circle cx={xOf(i)} cy={yOf(EXP[i])} r={hoverIdx === i ? 4.5 : 2.5} fill="#C59B27" stroke="#fff" strokeWidth="1.5" />
-            <text x={xOf(i)} y={H - 8} textAnchor="middle" fontSize="10.5" fontWeight={hoverIdx === i ? "700" : "500"} fill="currentColor" opacity={hoverIdx === i ? "1" : "0.6"}>{m}</text>
+            <circle cx={xOf(i)} cy={yOf(d.revenue)} r={hoverIdx === i ? 5.5 : 3} fill={accent} stroke="#fff" strokeWidth="1.5" />
+            <circle cx={xOf(i)} cy={yOf(d.expenses)} r={hoverIdx === i ? 4.5 : 2.5} fill="#C59B27" stroke="#fff" strokeWidth="1.5" />
+            <text x={xOf(i)} y={H - 8} textAnchor="middle" fontSize="10.5" fontWeight={hoverIdx === i ? "700" : "500"} fill="currentColor" opacity={hoverIdx === i ? "1" : "0.6"}>{d.month}</text>
           </g>
         ))}
       </svg>
